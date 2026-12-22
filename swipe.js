@@ -17,7 +17,7 @@ m.x=(x+(vx+w*x)*t)*d;m.y=(y+(vy+w*y)*t)*d;m.vx=(vx-w*(vx+w*x)*t)*d;m.vy=(vy-w*(v
 if(Math.abs(m.x)<.5&&Math.abs(m.y)<.5&&Math.abs(m.vx)<8&&Math.abs(m.vy)<8||t>.7){motion=null;clear(card);return;}draw(card,m.x,m.y);if(card.dataset.swipeDirection)feedback(card,m.x,card.offsetWidth,false);m.frame=requestAnimationFrame(tick);}m.frame=requestAnimationFrame(tick);}
 function rateCard(card,dir){if(!card.isConnected)return;const mode=card.dataset.swipeMode;const right=dir>0;if(mode==='vocabulary'&&typeof rate==='function'&&tab===2&&queue[pos]!==undefined)rate(right?2:0);else if(mode==='trainer'&&typeof nextTrainer==='function'&&tab===4&&trainerQueue[trainerPos]!==undefined)nextTrainer(right);else return;
 const next=view.querySelector('.swipe-card');if(!next)return;
-const label=document.createElement('span');label.className='swipe-result';label.setAttribute('role','status');label.dataset.correct=String(right);label.textContent=right?'✓ Gewusst':'× Nicht gewusst';next.append(label);
+const label=document.createElement('span');label.className='swipe-result';label.setAttribute('role','status');label.dataset.correct=String(right);label.textContent=wordSaveFailed?'Nicht gespeichert':right?'✓ Richtig gespeichert':'× Nicht gewusst';next.append(label);
 setTimeout(()=>label.remove(),950);
 if(!reduced.matches)settle(next,dir*-20,0,dir*160,0);
 }
