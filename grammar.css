@@ -45,3 +45,5 @@
 .g-bad{border-color:#ff453a}.g-bad strong{color:#d92d20}
 @media(prefers-color-scheme:dark){.g-ok strong{color:#54d88b}.g-bad strong{color:#ff8c83}}
 @media(max-width:600px){nav{width:min(96vw,480px);padding:5px;gap:1px}nav button{flex:1 1 0;min-width:0;min-height:48px;padding:7px 2px;font-size:clamp(9px,2.4vw,12px);white-space:nowrap}nav svg{width:21px;height:21px}.g-table-panel{padding:.9rem}.g-table th{font-size:.75rem;padding:.65rem .45rem}.g-table td{font-size:.82rem}}
+
+nav{z-index:20}
