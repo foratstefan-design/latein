@@ -1,0 +1,47 @@
+
+.grammar-shell{font-size:1rem}
+.g-hero{position:relative;overflow:hidden;background:linear-gradient(145deg,#0066d60c,transparent 70%),var(--panel)}
+.g-hero h2,.g-content h2{font-size:clamp(1.35rem,4vw,1.9rem);line-height:1.2;margin:.5rem 0 .7rem;overflow-wrap:anywhere}
+.g-hero p{margin:.5rem 0 1.15rem}
+.g-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:1.3rem 0 1.1rem}
+.g-metrics span{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line);padding-left:.8rem}
+.g-metrics b{font-size:clamp(1.35rem,4vw,1.85rem);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.g-metrics small{font-size:.77rem;line-height:1.2}
+.g-actions{display:flex;flex-wrap:wrap;gap:.55rem}
+.g-actions button{flex:1 1 8rem}
+.g-secondary,.g-option{background:var(--bg);border:1px solid var(--line);box-shadow:none}
+.g-label{margin:.9rem 0 .1rem;display:block;font-weight:600;font-size:.88rem}
+.g-filters{display:flex;overflow:auto;gap:.4rem;padding:.3rem 0 .5rem;scrollbar-width:thin}
+.g-filters button{flex:0 0 auto;min-height:44px;font-size:.82rem;padding:.55rem .8rem;border:1px solid var(--line);box-shadow:none}
+.g-selected{color:var(--blue);background:#007aff19!important;font-weight:650;border-color:var(--blue)!important}
+.g-list{padding:.25rem 1rem;margin-top:.5rem}.g-count{font-size:.8rem;margin:.75rem .4rem}
+.g-lesson{width:100%;display:flex;align-items:center;text-align:left;justify-content:space-between;gap:.65rem;min-height:68px;padding:.9rem .35rem;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:transparent}
+.g-lesson:last-child{border-bottom:0}
+.g-lesson strong,.g-lesson small{display:block;overflow-wrap:anywhere}.g-lesson strong{font-size:1rem;font-weight:650}.g-lesson small{margin-top:.22rem;font-size:.78rem}
+.g-chevron{font-size:1.65rem;line-height:1;color:var(--muted)}
+.g-note{font-size:.84rem;line-height:1.45}
+.g-empty{padding:.75rem}
+.g-back{padding:.5rem .3rem;color:var(--blue);background:transparent;box-shadow:none;font-weight:650}
+.g-content p{line-height:1.6;overflow-wrap:anywhere}
+.g-content h3,.g-table-panel h3{margin:.25rem 0;font-size:1.15rem;letter-spacing:-.02em}
+.g-example{background:var(--bg);border-radius:14px;padding:1rem;margin:1rem 0}
+.g-example p{margin:.35rem 0 0}
+.g-content label{display:block;margin:.8rem 0;font-weight:600}
+.g-table-panel{padding:1.15rem;overflow:hidden}
+.g-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;scrollbar-width:thin;max-width:100%;margin-top:1rem;overscroll-behavior-x:contain}
+.g-table{border-collapse:separate;border-spacing:0;width:100%;font-size:.85rem;line-height:1.3;font-variant-numeric:tabular-nums}
+.g-table th{font-weight:600;white-space:nowrap;background:var(--bg);padding:.75rem .65rem;text-align:left}
+.g-table th:first-child{position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--line)}
+.g-table td{padding:.12rem;text-align:center;border-left:1px solid var(--line);background:var(--panel)}
+.g-table tr:not(:last-child)>*{border-bottom:1px solid var(--line)}
+.g-cell{font-size:inherit;min-height:44px;padding:.55rem .5rem;background:transparent;border-radius:8px;box-shadow:none;color:var(--blue);white-space:nowrap}
+.g-cell:hover{background:#007aff15}
+.g-quiz-status{display:flex;justify-content:space-between;margin:.6rem 0;gap:1rem}
+.g-options{display:grid;gap:.65rem;margin-top:1.2rem}
+.g-option{text-align:left;min-height:50px;overflow-wrap:anywhere}
+.g-feedback{padding:1rem;border-radius:16px;margin:1rem 0;border:1px solid var(--line);background:var(--bg)}
+.g-feedback p{margin:.4rem 0}
+.g-ok{border-color:#30b66b}.g-ok strong{color:#168343}
+.g-bad{border-color:#ff453a}.g-bad strong{color:#d92d20}
+@media(prefers-color-scheme:dark){.g-ok strong{color:#54d88b}.g-bad strong{color:#ff8c83}}
+@media(max-width:600px){nav{width:min(96vw,480px);padding:5px;gap:1px}nav button{flex:1 1 0;min-width:0;min-height:48px;padding:7px 2px;font-size:clamp(9px,2.4vw,12px);white-space:nowrap}nav svg{width:21px;height:21px}.g-table-panel{padding:.9rem}.g-table th{font-size:.75rem;padding:.65rem .45rem}.g-table td{font-size:.82rem}}
