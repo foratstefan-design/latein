@@ -151,7 +151,7 @@ for(const c of chapters){
   t.rows.forEach((r,ri)=>r.slice(1).forEach((a,ci)=>{
    if(!a||a==='—')return;
    const similar=[...r.slice(1),...t.rows.map(row=>row[ci+1]),...t.rows.flatMap(row=>row.slice(1))].filter(x=>x&&x!==a&&x!=='—');
-   const alt=[...new Set(similar)].slice(0,3);
+   const alt=[...new Set(similar)].slice(0,3);if(c.id.endsWith('-konj')&&t.cols.length===6){const near=[r[1+(ci+3)%6],...t.rows.filter((_,i)=>i!==ri).map(row=>row[ci+1]),...similar];alt.splice(0,3,...[...new Set(near.filter(x=>x&&x!==a&&x!=='—'))].slice(0,3));}
    const id=c.id+':t'+ti+'r'+ri+'c'+ci;
    const q={id,topic:c.id,kind:'form',prompt:r[0]+' · '+t.cols[ci],context:t.title,q:t.title+' · '+r[0]+' · '+t.cols[ci]+': Wie lautet die Form?',a,options:[a,...alt],why:r[0]+' · '+t.cols[ci]+' = '+a+'. '+c.ex};
    questions.set(id,q);c.questions.push(id);c.formQuestions.push(id);
@@ -162,7 +162,7 @@ for(const c of chapters){
    const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();const unique=new Map();for(const cell of cells){if(/[\/…()]/.test(cell.a))continue;const k=norm(cell.a);const list=unique.get(k)||[];list.push(cell);unique.set(k,list);}
    for(const [key,matching] of unique){const f=matching[0],form=f.a,valid=new Set(cells.filter(x=>norm(x.a)===key||x.a.split('/').some(v=>norm(v)===key)).map(x=>x.label)),wrong=[...new Set(cells.filter(x=>!valid.has(x.label)).map(x=>x.label))];if(wrong.length<2)continue;
     const id=c.id+':i'+ti+'r'+f.ri+'c'+f.ci;
-    const question={id,topic:c.id,kind:'identify',q:'Welche Bestimmung ist möglich?',prompt:form,context:t.title,a:f.label,options:[f.label,...wrong.slice(0,3)],why:'Mögliche Bestimmungen in dieser Tabelle: '+[...valid].join('; ')+'. '+c.rule};
+    wrong.sort((a,b)=>Number(b.endsWith(t.cols[f.ci]))-Number(a.endsWith(t.cols[f.ci])));const question={id,topic:c.id,kind:'identify',q:'Welche Bestimmung ist möglich?',prompt:form,context:t.title,a:f.label,options:[f.label,...wrong.slice(0,3)],why:'Mögliche Bestimmungen in dieser Tabelle: '+[...valid].join('; ')+'. '+c.rule};
     questions.set(id,question);c.questions.push(id);c.identifyQuestions.push(id);
    }
   }
@@ -210,7 +210,52 @@ const searchIndex=new Map(chapters.map(c=>[c.id,clean([c.title,c.group,c.rule,c.
 function lessonCard(c){const s=stats(c.questions),n=c.questions.length;return '<button type="button" class="g-lesson" data-g-action="chapter" data-g-value="'+E(c.id)+'"><span class="g-lesson-icon g-'+meta[c.group].color+'">'+E(meta[c.group].symbol)+'</span><span class="g-lesson-text"><strong>'+E(c.title)+'</strong><small>'+(s.tried?s.tried+' von '+n+' geübt':n+' Aufgaben')+(s.wrong?' · '+s.wrong+' Fehler':'')+'</small>'+(s.tried?progressBar(s.tried,n):'')+'</span><span class="g-chevron" aria-hidden="true">›</span></button>';}
 function list(){const needle=clean(search);let filtered=chapters.filter(c=>(group==='Alle'||c.group===group)&&(!needle||searchIndex.get(c.id).includes(needle)));if(!needle&&group==='Alle')return '<div class="g-category-grid">'+groups.slice(1).map(g=>{const cs=chapters.filter(c=>c.group===g),ids=cs.flatMap(c=>c.questions),st=stats(ids),m=meta[g];return '<button type="button" class="g-category" data-g-action="filter" data-g-value="'+E(g)+'"><span class="g-category-icon g-'+m.color+'">'+E(m.symbol)+'</span><strong>'+E(m.label)+'</strong><small>'+E(m.desc)+'</small><div class="g-category-foot"><small>'+cs.length+' Themen</small><span aria-hidden="true">›</span></div>'+progressBar(st.tried,ids.length)+'</button>';}).join('')+'</div>';
 return '<div class="g-list panel"><p class="g-count muted">'+filtered.length+' Themen'+(group==='Alle'?'':' · '+E(group))+'</p>'+filtered.map(lessonCard).join('')+(filtered.length?'':'<p class="g-empty muted">Keine Themen gefunden. Suche nach einem anderen Begriff.</p>')+'</div>';}
-function home(){const st=stats(),wrong=wrongIds().length,due=dueIds().length,attempted=chapters.filter(c=>stats(c.questions).tried>0).length;return '<div class="g-hero panel"><div class="g-hero-head"><div><p class="g-kicker">DEIN ABITURTRAINING</p><h2>Grammatik lernen</h2><p>'+chapters.length+' Themen · '+questions.size.toLocaleString('de-DE')+' Aufgaben</p></div><div class="g-monogram" aria-hidden="true">L</div></div><div class="g-metrics"><span><b>'+attempted+'/'+chapters.length+'</b><small>Themen geübt</small></span><span><b>'+(st.total?pct(st)+' %':'—')+'</b><small>Richtig</small></span><span><b>'+wrong+'</b><small>Offene Fehler</small></span></div><div class="g-hero-progress">'+progressBar(st.tried,questions.size)+'<small>'+st.tried+' von '+questions.size.toLocaleString('de-DE')+' Aufgaben bearbeitet</small></div>'+button('adaptive','Empfohlene Runde · 15 Aufgaben','g-hero-primary')+'<p class="g-hero-tip">'+(due?due+' Aufgaben zur Wiederholung fällig.':'Neue Formen und Satzlehre gemischt üben.')+'</p></div><div class="g-quick-actions">'+button('errors','Fehler wiederholen'+(wrong?' · '+wrong:''),'g-quick g-error')+button('setup','Übung erstellen','g-quick')+'</div><div class="g-section-head"><h2>Themen entdecken</h2>'+(group!=='Alle'?button('filter','Alle Themen','g-text-link','Alle'):'')+'</div><input id="g-search" type="search" aria-label="Grammatik durchsuchen" placeholder="z. B. Ablativ, AcI, laudare" value="'+E(search)+'"><div class="g-filters" aria-label="Themenbereiche">'+groups.map(g=>button('filter',g==='Alle'?'Alle':g,group===g?'g-selected':'',g,group===g)).join('')+'</div><div id="g-results">'+list()+'</div><p class="muted g-note">Dein Fortschritt bleibt lokal auf diesem Gerät.</p>';}
+const models=[
+ ['a-konj','laudare · loben','a-Konjugation','laudav','laudat'],
+ ['e-konj','monere · ermahnen','e-Konjugation','monu','monit'],
+ ['k-konj','regere · lenken','Konsonantische Konjugation','rex','rect'],
+ ['i-konj','audire · hören','i-Konjugation','audiv','audit'],
+ ['m-konj','capere · ergreifen','Gemischte Konjugation','cep','capt']
+];
+const tenses=['Präsens','Imperfekt','Futur I','Präsens','Imperfekt','Perfekt','Plusquamperfekt','Futur II','Perfekt','Plusquamperfekt'];
+const timeState={tab:0,verb:0,mood:0,voice:0,open:-1,hide:false};
+function timeRows(){return timeState.mood?[3,4,8,9]:[0,1,5,6,2,7];}
+function timeIds(rows,all=false){
+ const s=timeState;
+ return (all?models:[models[s.verb]]).flatMap(m=>rows.flatMap(r=>persons.map((_,i)=>m[0]+':t'+s.voice+'r'+r+'c'+i)));
+}
+function formation(r,m,v){
+ const inf=m[1].split(' ')[0];
+ if(r>=5&&v)return 'PPP + '+['Präsens','Imperfekt','Futur I','Konjunktiv Präsens','Konjunktiv Imperfekt'][r-5]+' von esse. Hier steht das PPP im Maskulinum. Es richtet sich in Genus und Numerus nach dem Subjekt.';
+ if(r>=5)return 'Perfektstamm '+m[3]+'- + '+['-i, -isti, -it, -imus, -istis, -erunt','-eram, -eras, -erat, -eramus, -eratis, -erant','-ero, -eris, -erit, -erimus, -eritis, -erint','-erim, -eris, -erit, -erimus, -eritis, -erint','-issem, -isses, -isset, -issemus, -issetis, -issent'][r-5]+'.';
+ return ['Präsensstamm mit den '+(v?'Passivendungen -or, -ris, -tur, -mur, -mini, -ntur.':'Aktivendungen -o, -s, -t, -mus, -tis, -nt.')+' Achte auf die Bindevokale.', 'Du erkennst das Imperfekt am Zeichen -ba- vor der Personalendung.',models.indexOf(m)<2?'Das Futur I erkennst du am b vor der Endung.':'In der 1. Person Singular steht -a-, sonst -e-.',m===models[0]?'Das a des Präsensstamms wird zu e.':'Das Zeichen für den Konjunktiv Präsens ist hier -a-.',inf+' + Personalendung. Die Basis ist der Infinitiv Präsens Aktiv.'][r];
+}
+function segment(action,labels,current,name){
+ return '<div class="lt-seg" role="group" aria-label="'+name+'">'+labels.map((l,i)=>button(action,l,'',String(i),current===i)).join('')+'</div>';
+}
+function timePanel(){
+ const s=timeState,m=models[s.verb],t=catalog.get(m[0]).tables[s.voice],rows=timeRows();
+ const select='<label class="lt-pick"><span>Verb</span><select id="lt-verb">'+models.map((x,i)=>'<option value="'+i+'" '+(i===s.verb?'selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>';
+ const items=rows.map(r=>{
+ const row=t.rows[r],open=r===s.open;
+ const head='<button type="button" class="lt-line" data-g-action="time-open" data-g-value="'+r+'" aria-expanded="'+open+'"><strong>'+tenses[r]+'</strong><span lang="la">'+(open&&s.hide?'':row[3])+'</span><i aria-hidden="true">'+(open?'−':'+')+'</i></button>';
+ if(!open)return head;
+ const forms=persons.map((p,i)=>'<div><span>'+p+'</span>'+(s.hide?'<button type="button" data-g-action="time-show" data-g-value="'+i+'" aria-label="'+p+' aufdecken">•••</button>':'<b lang="la">'+E(row[i+1])+'</b>')+'</div>').join('');
+ return head+'<div class="lt-body"><p>'+E(formation(r,m,s.voice))+'</p><div class="lt-forms">'+forms+'</div><div class="lt-buttons">'+button('time-hide',s.hide?'Aufdecken':'Abdecken','', '',s.hide)+button('time-write','6 Formen üben','primary')+'</div>'+button('time-mix','Alle fünf Verben üben','lt-link')+'</div>';
+ }).join('');
+ return '<div class="lt-settings">'+select+'<small>'+m[2]+'</small>'+segment('time-mood',['Indikativ','Konjunktiv'],s.mood,'Modus')+segment('time-voice',['Aktiv','Passiv'],s.voice,'Genus Verbi')+'</div>'+
+ '<div class="lt-caption"><span>Zeitform</span><span>3. Person Singular</span></div><div class="lt-list">'+items+'</div>'+
+ (s.mood?'<small>Der lateinische Konjunktiv hat keine eigenen Formen für Futur I und II.</small>':'')+
+ button('time-round','Alle '+rows.length+' Zeiten üben','primary g-full')+'<small class="lt-foot">'+m[1].split(' ')[0]+' · '+(s.mood?'Konjunktiv':'Indikativ')+' · '+(s.voice?'Passiv':'Aktiv')+'</small>';
+}
+function home(){
+ const s=timeState;
+ const top=segment('time-tab',['Zeitformen','Themen','Üben'],s.tab,'Grammatik');
+ if(!s.tab)return top+timePanel();
+ if(s.tab===1)return top+'<input id="g-search" type="search" aria-label="Grammatik durchsuchen" placeholder="Thema oder Form suchen" value="'+E(search)+'">'+(group!=='Alle'?button('filter','‹ Alle Themen','g-back','Alle'):'')+'<div id="g-results">'+list()+'</div>';
+ const st=stats(),wrong=wrongIds().length,due=dueIds().length;
+ return top+'<div class="panel g-content"><h2>Grammatik üben</h2><p class="muted">'+(st.total?st.tried+' Aufgaben geübt · '+pct(st)+' % richtig':'Wähle eine gemischte Runde oder stelle deine Übung selbst zusammen.')+'</p>'+button('adaptive','Gemischte Runde · 15 Aufgaben','primary g-full')+button('setup','Übung erstellen','lt-link')+'</div><div class="lt-list">'+button('errors','Offene Fehler · '+wrong,'lt-repeat')+button('time-review','Fällige Aufgaben · '+due,'lt-repeat')+'</div><small>Dein Lernstand wird auf diesem Gerät gespeichert.</small>';
+}
 const tableStates=new Map();
 function tableState(c,ti){const key=c.id+':'+ti;if(!tableStates.has(key)){const t=c.tables[ti];tableStates.set(key,{compact:t.cols.length>4,row:0,mask:false,reveals:new Set()});}return tableStates.get(key);}
 function tableIds(c,ti,state){const t=c.tables[ti];return t.rows.flatMap((r,ri)=>(state.compact&&state.row!==ri)?[]:r.slice(1).map((_,ci)=>c.id+':t'+ti+'r'+ri+'c'+ci).filter(id=>questions.has(id)));}
@@ -227,15 +272,27 @@ const number='<div class="g-quiz-status"><span>Aufgabe '+(index+1)+' von '+quiz.
 const context='<div class="g-question-topic">'+E(catalog.get(q.topic).title)+(q.context?' · '+E(q.context):'')+'</div><h2>'+E(title)+'</h2>'+(form?'<div class="g-question-prompt'+(q.kind==='identify'?' g-latin':'')+'">'+E(q.prompt)+'</div>':'');
 const variants='<div class="g-options">'+choices.map((a,i)=>'<button type="button" class="g-option'+(response!==null?(a===q.a?' g-option-correct':a===response.value&&!response.ok?' g-option-wrong':''):'')+'" data-g-action="answer" data-g-value="'+i+'" '+(response!==null?'disabled':'')+'><span class="g-option-letter">'+String.fromCharCode(65+i)+'</span><span>'+E(a)+'</span>'+(response!==null&&a===q.a?'<span class="g-choice-mark">✓</span>':response!==null&&a===response.value&&!response.ok?'<span class="g-choice-mark">×</span>':'')+'</button>').join('')+'</div>';
 let interaction;if(cardMode){interaction=response===null&&!revealed?button('show-answer','Lösung aufdecken','primary g-full'):response===null?'<div class="g-card-answer"><small>Lösung</small><strong>'+E(q.a)+'</strong></div><div class="g-actions">'+button('self-no','Nicht gewusst','g-secondary g-self-bad')+button('self-yes','Gewusst','primary g-self-good')+'</div>':'';}else if(textMode){interaction=response===null?'<form id="g-answer-form"><label for="g-answer">Deine Antwort</label><input id="g-answer" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Lateinische Form"><button type="submit" class="primary g-full">Prüfen</button></form>':'';}else interaction=variants;
-const result=response!==null?'<div class="g-feedback '+(response.ok?'g-ok':'g-bad')+'" role="status"><strong>'+(response.ok?'✓ Richtig!':'× Noch nicht richtig')+'</strong><p><b>Lösung: '+E(q.a)+'</b></p>'+(textMode&&!response.ok?'<p>Deine Eingabe: '+E(response.value)+'</p>':'')+'<p>'+E(q.why)+'</p></div>'+button('next',index+1===quiz.length?'Ergebnis anzeigen':'Weiter','primary g-full'):'';
-return button('quiz-back','‹ Übung verlassen','g-back')+number+'<div class="panel g-content g-question">'+context+interaction+result+'</div>';}
+const giveUp=textMode&&response===null?button('skip-form','Lösung zeigen','lt-link'):'';
+const result=response!==null?'<div class="g-feedback '+(response.ok?'g-ok':'g-bad')+'" role="status"><strong>'+(response.ok?'✓ Richtig!':'× Noch nicht richtig')+'</strong><p><b>Lösung: '+E(q.a)+'</b></p>'+(textMode&&!response.ok&&response.value?'<p>Deine Eingabe: '+E(response.value)+'</p>':'')+'<p>'+E(q.kind==='form'&&models.some(m=>m[0]===q.topic)?formation(+q.id.match(/r(\d+)c/)[1],models.find(m=>m[0]===q.topic),+q.id.match(/:t(\d+)/)[1]):q.why)+'</p></div>'+button('next',index+1===quiz.length?'Ergebnis anzeigen':'Weiter','primary g-full'):'';
+return button('quiz-back','‹ Übung verlassen','g-back')+number+'<div class="panel g-content g-question">'+context+interaction+giveUp+result+'</div>';}
 function renderPage(){if(!root)return;root.innerHTML='<div class="grammar-shell">'+(page==='home'?home():page==='detail'?chapter(catalog.get(chapterId)):page==='setup'?setup():quizView())+(errorMessage?'<p role="status" class="bad">'+E(errorMessage)+'</p>':'')+'</div>';if(page==='quiz'&&response!==null)root.querySelector('[data-g-action="next"]')?.focus({preventScroll:true});}
 let setupOrigin='home';
 function updateAvailable(){const old=root.querySelector('#g-available');if(old)old.textContent=filterMode(scopeIds(quizScope),quizType).length.toLocaleString('de-DE')+' passende Aufgaben';}
 function handleClick(ev){const b=ev.target.closest('[data-g-action]');if(!b||!root?.contains(b)||b.disabled)return;const a=b.dataset.gAction,v=b.dataset.gValue;switch(a){
+ case 'time-tab':timeState.tab=+v;setPage('home');break;
+ case 'time-mood':timeState.mood=+v;timeState.open=-1;timeState.hide=false;renderPage();break;
+ case 'time-voice':timeState.voice=+v;timeState.hide=false;renderPage();break;
+ case 'time-open':timeState.open=timeState.open===+v?-1:+v;timeState.hide=false;renderPage();if(timeState.open!==-1)root.querySelector('[aria-expanded="true"]')?.scrollIntoView({block:'start'});break;
+ case 'time-hide':timeState.hide=!timeState.hide;renderPage();break;
+ case 'time-show':b.textContent=catalog.get(models[timeState.verb][0]).tables[timeState.voice].rows[timeState.open][+v+1];b.removeAttribute('aria-label');break;
+ case 'time-write':begin(timeIds([timeState.open]),{mode:'text',n:6});break;
+ case 'time-mix':begin(timeIds([timeState.open],true),{mode:'forms',n:10,adaptive:true});break;
+ case 'time-round':begin(shuffle(timeRows().flatMap(r=>shuffle(timeIds([r])).slice(0,2))),{mode:'forms',n:12});break;
+ case 'time-review':if(!begin(dueIds(),{mode:'mixed',n:15,adaptive:true}))b.textContent='Aktuell ist keine Wiederholung fällig.';break;
+
  case 'home':setPage('home');break;
  case 'back-topics':setPage('home');break;
- case 'filter':group=v;if(v!=='Alle')search='';renderPage();break;
+ case 'filter':group=v;search='';renderPage();break;
  case 'chapter':chapterId=v;setPage('detail');break;
  case 'setup':setupOrigin='home';quizScope='all';setPage('setup');break;
  case 'setup-back':setPage(setupOrigin);break;
@@ -250,6 +307,7 @@ function handleClick(ev){const b=ev.target.closest('[data-g-action]');if(!b||!ro
  case 'cell':begin([v],{exact:true,mode:'forms',n:1,origin:'detail'});break;
  case 'mode':quizType=v;renderPage();break;
  case 'begin':{const ids=scopeIds(quizScope);if(!begin(ids,{adaptive:quizScope==='all'||quizScope==='due'||quizScope==='errors',mode:quizType,origin:setupOrigin})){root.querySelector('#g-setup-note').textContent='Keine passenden Aufgaben. Wähle einen anderen Übungsmodus oder Bereich.';}break;}
+ case 'skip-form':saveAnswer('');break;
  case 'answer':saveAnswer(choices[+v]);break;
  case 'show-answer':revealed=true;renderPage();break;
  case 'self-no':saveAnswer('',false);break;
@@ -259,7 +317,7 @@ function handleClick(ev){const b=ev.target.closest('[data-g-action]');if(!b||!ro
  case 'round-errors':begin(missed,{exact:true,mode:quizType,n:missed.length,origin:priorPage});break;
  case 'quiz-back':setPage(priorPage);break;
  }}
-window.grammarView=function(v){if(root!==v){root=v;v.addEventListener('click',handleClick);v.addEventListener('input',ev=>{if(ev.target.id==='g-search'){search=ev.target.value;const results=root.querySelector('#g-results');if(results)results.innerHTML=list();}});v.addEventListener('change',ev=>{if(ev.target.id==='g-scope'){quizScope=ev.target.value;updateAvailable();}else if(ev.target.id==='g-size'){questionCount=+ev.target.value;}else if(ev.target.dataset.gRow!==undefined){const ti=+ev.target.dataset.gRow,s=tableState(catalog.get(chapterId),ti);s.row=+ev.target.value;renderPage();root.querySelector('[data-g-row="'+ti+'"]')?.focus({preventScroll:true});}});v.addEventListener('submit',ev=>{if(ev.target.id==='g-answer-form'){ev.preventDefault();const field=root.querySelector('#g-answer');if(field.value.trim())saveAnswer(field.value.trim());}});}renderPage();};
+window.grammarView=function(v){if(root!==v){root=v;v.addEventListener('click',handleClick);v.addEventListener('input',ev=>{if(ev.target.id==='g-search'){search=ev.target.value;const results=root.querySelector('#g-results');if(results)results.innerHTML=list();}});v.addEventListener('change',ev=>{if(ev.target.id==='lt-verb'){timeState.verb=+ev.target.value;timeState.hide=false;renderPage();}else if(ev.target.id==='g-scope'){quizScope=ev.target.value;updateAvailable();}else if(ev.target.id==='g-size'){questionCount=+ev.target.value;}else if(ev.target.dataset.gRow!==undefined){const ti=+ev.target.dataset.gRow,s=tableState(catalog.get(chapterId),ti);s.row=+ev.target.value;renderPage();root.querySelector('[data-g-row="'+ti+'"]')?.focus({preventScroll:true});}});v.addEventListener('submit',ev=>{if(ev.target.id==='g-answer-form'){ev.preventDefault();const field=root.querySelector('#g-answer');if(field.value.trim())saveAnswer(field.value.trim());}});}renderPage();};
 window.grammarSummary=function(){const s=stats();return '<div class="panel"><h2>Grammatik</h2><p>Aufgaben geübt: <b>'+s.tried+' / '+questions.size.toLocaleString('de-DE')+'</b></p><p>Richtige Antworten: <b>'+(s.total?pct(s)+' %':'—')+'</b></p><p>Gefestigt: <b>'+s.mastered+'</b></p><p>Offene Fehler: <b>'+wrongIds().length+'</b></p><p>Fällige Wiederholungen: <b>'+dueIds().length+'</b></p><button onclick="go(5)">Grammatik öffnen</button></div>';};
 window.grammarInfo={chapters:chapters.length,questions:questions.size,formQuestions:chapters.reduce((n,c)=>n+c.formQuestions.length,0),identifyQuestions:chapters.reduce((n,c)=>n+c.identifyQuestions.length,0)};
 })();
