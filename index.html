@@ -91,20 +91,63 @@ let mistakes=[];
 let block=-1,lastBlock=0;
 try{lastBlock=Number(localStorage.getItem('latin-block'))||0}catch{}
 const totalHits=()=>data.filter((_,i)=>hits(i)>0).length;
-const missing=b=>groups[b].filter(i=>!hits(i));
+const roundsKey='latin-block-rounds-v1';
+let roundSaveFailed=false,rounds={};
+function shuffle(items){
+ for(let j=items.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[items[j],items[k]]=[items[k],items[j]]}
+ return items
+}
+function writeRounds(){
+ try{localStorage.setItem(roundsKey,JSON.stringify(rounds));roundSaveFailed=false}
+ catch{roundSaveFailed=true}
+}
+function validRound(r,g){
+ return r&&Array.isArray(r.cards)&&r.cards.length===g.length&&g.every(i=>r.cards.includes(i))&&
+ Number.isInteger(r.at)&&r.at>=0&&r.at<=g.length&&Array.isArray(r.errors)&&r.errors.every(i=>r.cards.indexOf(i)>=0&&r.cards.indexOf(i)<r.at)
+}
+try{rounds=JSON.parse(localStorage.getItem(roundsKey)||'{}')||{}}catch{}
+if(typeof rounds!=='object'||Array.isArray(rounds))rounds={};
+// Older versions retained correct answers but not the order of the round.
+groups.forEach((g,b)=>{
+ if(validRound(rounds[b],g))return;
+ const learned=g.filter(i=>hits(i)>0);
+ rounds[b]={cards:learned.concat(shuffle(g.filter(i=>!hits(i)))),at:learned.length,errors:[]}
+});
+writeRounds();
+function saveRound(){
+ if(block<0)return;
+ rounds[block]={cards:queue.slice(),at:pos,errors:mistakes.slice()};
+ writeRounds()
+}
 function overview(){queue=[];pos=0;block=-1;go(2)}
 function start(m='block',i=null,b=0){
  mode=m;block=m==='block'||m==='open'?b:-1;
- queue=block>=0?(m==='open'?missing(b):groups[b].slice()):data.map((_,j)=>j).filter(j=>m==='due'?saved[j]&&due(j):m==='hard'?saved[j]?.level===0:true);
- if(block>=0){lastBlock=b;try{localStorage.setItem('latin-block',b)}catch{}}
- for(let j=queue.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[queue[j],queue[k]]=[queue[k],queue[j]]}
- if(i!==null)queue=[i,...queue.filter(j=>j!==i)];
- if(block<0)queue=queue.slice(0,size);
- mistakes=[];pos=0;flipped=false;go(2)
+ mistakes=[];pos=0;flipped=false;
+ if(block>=0){
+  const r=rounds[b];
+  if(r.at===r.cards.length){queue=shuffle(groups[b].slice())}
+  else {queue=r.cards.slice();pos=r.at;mistakes=r.errors.slice()}
+  lastBlock=b;try{localStorage.setItem('latin-block',b)}catch{}
+  saveRound()
+ }else if(m==='single'){queue=[i]}
+ else{queue=shuffle(data.map((_,j)=>j).filter(j=>m==='due'?saved[j]&&due(j):m==='hard'?saved[j]?.level===0:true)).slice(0,size)}
+ go(2)
+}
+function advanceCard(){
+ if(pos>=queue.length)return;
+ pos++;flipped=false;saveRound();render()
+}
+function resetWords(){
+ saved={};queue=[];mistakes=[];pos=0;block=-1;lastBlock=0;
+ groups.forEach((g,b)=>rounds[b]={cards:shuffle(g.slice()),at:0,errors:[]});
+ try{localStorage.removeItem('latin-block')}catch{}
+ save();writeRounds();render()
 }
 function dashboard(v,home){
- const counts=groups.map((g,b)=>g.length-missing(b).length);
- const next=groups[lastBlock]&&missing(lastBlock).length?lastBlock:groups.findIndex((g,b)=>missing(b).length);
+ const counts=groups.map((g,b)=>rounds[b].at),seenCards=counts.reduce((a,n)=>a+n,0);
+ const unfinished=(g,b)=>counts[b]<g.length;
+ const active=groups.findIndex((g,b)=>counts[b]>0&&unfinished(g,b));
+ const next=groups[lastBlock]&&unfinished(groups[lastBlock],lastBlock)?lastBlock:active>=0?active:groups.findIndex(unfinished);
  const done=counts.filter((n,b)=>n===groups[b].length).length;
  const hard=data.filter((_,i)=>saved[i]?.level===0).length;
  const review=data.filter((_,i)=>saved[i]&&due(i)).length;
@@ -114,20 +157,20 @@ function dashboard(v,home){
  const n=counts[b],left=g.length-n;
  return `<article class="unit ${left?'':'complete'}"><button class="pick" onclick="start('${left?'open':'block'}',null,${b})" aria-label="Block ${b+1}, ${left} offen, ${left?'lernen':'wiederholen'}">
  <strong>Block ${b+1}</strong><span>${left?left+' offen':'✓'}</span>${meter(n,g.length)}</button>
- ${n&&left?`<button class="again" onclick="start('block',null,${b})">Alle 40 üben</button>`:''}</article>`
+ ${!left&&rounds[b].errors.length?`<button class="again" onclick="retryMistakes(${b})">Fehler · ${rounds[b].errors.length}</button>`:''}</article>`
  }).join('');
  const end=!home&&queue.length;
  v.innerHTML=`<section class="panel focus">
  <small>${end?'0 Karten · Runde beendet':(groups.length-done)+' '+(groups.length-done===1?'Block':'Blöcke')+' offen'}</small>
- <h2>${end&&block>=0?'Block '+(block+1)+' · '+(groups[block].length-counts[block])+' offen':(data.length-totalHits())+(data.length-totalHits()===1?' Wort offen':' Wörter offen')}</h2>
- ${end&&block>=0?meter(counts[block],groups[block].length):meter(totalHits(),data.length)}
+ <h2>${end&&block>=0?'Block '+(block+1)+' · '+(groups[block].length-counts[block])+' offen':(data.length-seenCards)+(data.length-seenCards===1?' Karte offen':' Karten offen')}</h2>
+ ${end&&block>=0?meter(counts[block],groups[block].length):meter(seenCards,data.length)}
  ${end&&mistakes.length?`<button onclick="retryMistakes()">Fehler wiederholen · ${mistakes.length}</button>`:''}
  ${next>=0?cta(next,'Block '+(next+1)+(counts[next]?' fortsetzen':' starten')):'<button class="primary" onclick="start(\'all\')">40 zufällige Wörter</button>'}
  ${home?'<button onclick="overview()">Alle Blöcke</button>':''}</section>
  <div class="reviews"><button onclick="start('due')" ${review?'':'disabled'}>Fällig · ${review}</button><button onclick="start('hard')" ${hard?'':'disabled'}>Schwierig · ${hard}</button><button onclick="go(4)">Trainer</button></div>
  ${home?`<button class="grammarLink" onclick="go(5)">Grammatik <span>›</span></button>`:`<div class="units">${grid}</div>`}`;
 }
-function rate(n){let i=queue[pos];if(!recordWord(i,n))return;if(n===0)mistakes.push(i);pos++;flipped=false;render()}function retryMistakes(){queue=mistakes.slice();mistakes=[];pos=0;flipped=false;go(2)}
+function rate(n){let i=queue[pos];if(!recordWord(i,n))return;if(n===0)mistakes.push(i);advanceCard()}function retryMistakes(b=-1){queue=(b>=0?rounds[b].errors:mistakes).slice();block=-1;mode="retry";mistakes=[];pos=0;flipped=false;go(2)}
 function flip(){flipped=!flipped;render()}icons.push('<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z M8 9h8 M8 13h5"/></svg>');
 icons.push('<svg viewBox="0 0 24 24"><path d="M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h5"/></svg>');
 let trainerType='verb', trainerSize=20, trainerInput=true, trainerQueue=[], trainerPos=0, trainerScore=0, trainerShown=false, trainerFeedback='', trainerLetter='';
@@ -138,11 +181,11 @@ function norm(x){return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f
 function revealTrainer(){let r=data[trainerQueue[trainerPos]],a=$('#trainerAnswer')?.value||'';trainerFeedback=a?''+a+' · '+(norm(a)===norm(trainerType==='all'||trainerType==='other'?(reverse?r[0]:r[2]):r[1])?'✓':'Abgleichen') : '';trainerShown=true;render()}
 function nextTrainer(ok){if(!recordWord(trainerQueue[trainerPos],ok?2:0))return;trainerScore+=ok?1:0;trainerPos++;trainerShown=false;trainerFeedback='';render()}
 function trainerView(v){let active=trainerQueue.length&&trainerPos<trainerQueue.length;if(!active){v.innerHTML=`<div class="panel"><h2>${trainerQueue.length?'Runde beendet · '+trainerScore+' / '+trainerQueue.length:'Trainer'}</h2><label>Bereich<select onchange="trainerType=this.value;render()">${[['verb','Verben · Stammformen'],['noun','Substantive · Genitiv und Geschlecht'],['forms','Alle vorhandenen Zusatzformen'],['otherforms','Weitere Formen'],['other','Sonstige Wörter'],['all','Alle Wörter · Übersetzung']].map(([k,l])=>`<option value="${k}" ${k===trainerType?'selected':''}>${l}</option>`).join('')}</select></label><label>Anfangsbuchstabe<select onchange="trainerLetter=this.value;render()"><option value="">Alle</option>${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(l=>`<option ${l===trainerLetter?'selected':''}>${l}</option>`).join('')}</select></label><label>Paketgröße<select onchange="trainerSize=+this.value;render()">${[10,20,50,100,1000].map(n=>`<option value="${n}" ${n===trainerSize?'selected':''}>${n===1000?'Alle':n}</option>`).join('')}</select></label><label>Lernmodus<select onchange="trainerInput=this.value==='text'"><option value="text" ${trainerInput?'selected':''}>Texteingabe</option><option value="card" ${!trainerInput?'selected':''}>Karteikarten</option></select></label><p>${pool().length} passende Einträge</p><button class="primary" onclick="beginTrainer()" ${pool().length?'':'disabled'}>Starten</button></div>`;return}let r=data[trainerQueue[trainerPos]],translation=trainerType==='all'||trainerType==='other',answer=translation?(reverse?r[0]:r[2]):r[1],prompt=translation&&reverse?r[2]:r[0];v.innerHTML=`<small>${trainerQueue.length-trainerPos} ${trainerQueue.length-trainerPos===1?'Karte':'Karten'}</small><details class="train-info"><summary>Details</summary>${translation?'':esc(r[2])+' · '}S. ${r[3]}${wordHistory(trainerQueue[trainerPos])}</details><div class="bar"><i style="width:${trainerPos/trainerQueue.length*100}%"></i></div><div class="panel flash swipe-card" data-swipe-mode="trainer" role="button" tabindex="0" aria-label="${esc(trainerShown?answer:prompt)}. Lösung anzeigen" onclick="if(!trainerShown)revealTrainer()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!trainerShown)revealTrainer()}"><h2>${esc(trainerShown?answer:prompt)}</h2>${translation&&trainerShown&&r[1]?`<p class="forms">${esc(r[1])}</p>`:''}</div>${trainerShown?`<p>${esc(trainerFeedback)}</p><div class="row"><button class="bad" onclick="nextTrainer(false)">Nicht gewusst</button><button class="good" onclick="nextTrainer(true)">Gewusst</button></div>`:`${trainerInput?'<input id="trainerAnswer" autocomplete="off" autocapitalize="off" placeholder="Deine Antwort" onkeydown="if(event.key===&quot;Enter&quot;)revealTrainer()">':''}<button class="primary" onclick="revealTrainer()">Lösung</button>`}<p><button onclick="trainerQueue=[];render()">Beenden</button></p>`}
-function learningSwitch(){return '<div class="learning-switch" role="group" aria-label="Lernbereich wählen"><button type="button" aria-pressed="'+(tab===2)+'" onclick="go(2)">Vokabeln</button><button type="button" aria-pressed="'+(tab===4)+'" onclick="go(4)">Formen &amp; Trainer</button></div>'}function render(){renderBody();if(wordSaveFailed)$('#view').insertAdjacentHTML('afterbegin','<p role="alert" class="bad">Speichern fehlgeschlagen. Änderungen bleiben vorerst nur in dieser Sitzung.</p>');if(tab===4||tab===2&&pos>=queue.length)$('#view').insertAdjacentHTML('afterbegin',learningSwitch())}function renderBody(){const active=tab===4?2:tab;$('#heading').textContent=labels[active];$('#nav').innerHTML=[0,1,2,3,5].map(i=>`<button type="button" class="${active===i?'active':''}" ${active===i?'aria-current="page"':''} onclick="go(${i===2?learnTab:i})">${icons[i]}${labels[i]}</button>`).join('');let [seen,known,d]=stats(),v=$('#view');if(tab===0){dashboard(v,true)}else if(tab===1){v.innerHTML=`<input id="search" placeholder="Suchen" value="${esc(query)}" oninput="query=this.value;limit=60;words()"><label class="knownOnly"><input type="checkbox" ${onlyRight?"checked":""} onchange="onlyRight=this.checked;limit=60;words(prefix)"> Schon gewusst (${totalHits()})</label><div class="row" id="letters"></div><div class="panel" id="results"></div>`;$('#letters').innerHTML=['Alle',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(x=>x==='Alle'||data.some(r=>r[0].toUpperCase().startsWith(x))).map(x=>`<button onclick="query='${x==='Alle'?'':x}';document.querySelector('#search').value=query;limit=60;words(${x==='Alle'?'false':'true'})">${x}</button>`).join('');words()}else if(tab===2){if(!queue.length||pos>=queue.length){dashboard(v,false);return}const capacity=queue.length,remaining=capacity-pos;
+function learningSwitch(){return '<div class="learning-switch" role="group" aria-label="Lernbereich wählen"><button type="button" aria-pressed="'+(tab===2)+'" onclick="go(2)">Vokabeln</button><button type="button" aria-pressed="'+(tab===4)+'" onclick="go(4)">Formen &amp; Trainer</button></div>'}function render(){renderBody();if(wordSaveFailed||roundSaveFailed)$('#view').insertAdjacentHTML('afterbegin','<p role="alert" class="bad">Speichern fehlgeschlagen. Änderungen bleiben vorerst nur in dieser Sitzung.</p>');if(tab===4||tab===2&&pos>=queue.length)$('#view').insertAdjacentHTML('afterbegin',learningSwitch())}function renderBody(){const active=tab===4?2:tab;$('#heading').textContent=labels[active];$('#nav').innerHTML=[0,1,2,3,5].map(i=>`<button type="button" class="${active===i?'active':''}" ${active===i?'aria-current="page"':''} onclick="go(${i===2?learnTab:i})">${icons[i]}${labels[i]}</button>`).join('');let [seen,known,d]=stats(),v=$('#view');if(tab===0){dashboard(v,true)}else if(tab===1){v.innerHTML=`<input id="search" placeholder="Suchen" value="${esc(query)}" oninput="query=this.value;limit=60;words()"><label class="knownOnly"><input type="checkbox" ${onlyRight?"checked":""} onchange="onlyRight=this.checked;limit=60;words(prefix)"> Schon gewusst (${totalHits()})</label><div class="row" id="letters"></div><div class="panel" id="results"></div>`;$('#letters').innerHTML=['Alle',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(x=>x==='Alle'||data.some(r=>r[0].toUpperCase().startsWith(x))).map(x=>`<button onclick="query='${x==='Alle'?'':x}';document.querySelector('#search').value=query;limit=60;words(${x==='Alle'?'false':'true'})">${x}</button>`).join('');words()}else if(tab===2){if(!queue.length||pos>=queue.length){dashboard(v,false);return}const capacity=queue.length,remaining=capacity-pos;
  let r=data[queue[pos]],front=reverse?r[2]:r[0],back=reverse?r[0]:r[2];v.innerHTML=`<section class="study-space ${test?'study-text':''}">
-<div class="study-top"><button class="backBlocks" onclick="overview()">‹ ${block<0?"Blöcke":"Block "+(block+1)}</button><span aria-live="polite">${remaining} ${remaining===1?'Karte':'Karten'}</span><div class="bar"><i style="width:${100*(1-remaining/(capacity||1))}%"></i></div><details class="study-settings"><summary aria-label="Optionen">•••</summary><div class="study-menu">${learningSwitch()}${wordHistory(queue[pos])}<div class="row"><select onchange="reverse=this.value==='de';flipped=false;render()"><option value="la" ${!reverse?'selected':''}>Latein → Deutsch</option><option value="de" ${reverse?'selected':''}>Deutsch → Latein</option></select><select onchange="test=this.value==='test';flipped=false;render()"><option ${!test?'selected':''} value="card">Karteikarten</option><option ${test?'selected':''} value="test">Texteingabe</option></select></div><button onclick="pos++;flipped=false;render()">Überspringen</button></div></details></div>
+<div class="study-top"><button class="backBlocks" onclick="overview()">‹ ${block<0?"Blöcke":"Block "+(block+1)}</button><span aria-live="polite">${remaining} ${remaining===1?'Karte':'Karten'}</span><div class="bar"><i style="width:${100*(1-remaining/(capacity||1))}%"></i></div><details class="study-settings"><summary aria-label="Optionen">•••</summary><div class="study-menu">${learningSwitch()}${wordHistory(queue[pos])}<div class="row"><select onchange="reverse=this.value==='de';flipped=false;render()"><option value="la" ${!reverse?'selected':''}>Latein → Deutsch</option><option value="de" ${reverse?'selected':''}>Deutsch → Latein</option></select><select onchange="test=this.value==='test';flipped=false;render()"><option ${!test?'selected':''} value="card">Karteikarten</option><option ${test?'selected':''} value="test">Texteingabe</option></select></div><button onclick="advanceCard()">Überspringen</button></div></details></div>
 <div class="panel flash swipe-card study-face" data-swipe-mode="vocabulary" role="button" tabindex="0" aria-label="${esc(flipped?back:front)}${flipped&&r[1]?', '+esc(r[1]):''}. Karte umdrehen" onclick="flip()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();flip()}"><h2>${esc(flipped?back:front)}</h2>${flipped&&r[1]?`<p class="forms">${esc(r[1])}</p>`:''}</div>
-<div class="study-bottom">${test&&!flipped?'<input id="answer" placeholder="Übersetzung" onkeydown="if(event.key===\'Enter\')check()">'+ (r[1]?`<input id="formAnswer" autocomplete="off" placeholder="${kind(r)==='noun'?'Genitiv und Geschlecht':kind(r)==='verb'?'Stammformen':'Formen'}" onkeydown="if(event.key===&quot;Enter&quot;)check()">`:'') +'<button class="primary" onclick="check()">Prüfen</button>':''}${flipped?'<div class="study-grades"><button class="bad" onclick="rate(0)">Nicht gewusst</button><button onclick="rate(1)">Schwer</button><button class="good" onclick="rate(2)">Gewusst</button></div>':''}<p id="feedback"></p></div></section>`}else if(tab===4){trainerView(v)}else if(tab===5){grammarView(v)}else{v.innerHTML=`<div class="panel"><h2>Vokabeln</h2><p>Geübt: <b>${seen} / ${data.length}</b></p><p>Schon gewusst: <b>${totalHits()}</b></p><p>Zuletzt gewusst: <b>${rightCount()}</b></p><p>Richtige Antworten: <b>${Object.values(saved).reduce((a,r)=>a+(r.correct||0),0)}</b></p><p>Gemeistert: <b>${known}</b></p><details><summary>Wann ist ein Wort gemeistert?</summary><p>Ab Stufe 3. „Gewusst“ erhöht die Stufe um 2, „Schwer“ um 1. „Nicht gewusst“ setzt sie auf 0. Deine bisherigen richtigen Antworten bleiben gezählt.</p></details><p>Schwierig: <b>${Object.values(saved).filter(x=>x.level===0).length}</b></p><p>Antworten insgesamt: <b>${Object.values(saved).reduce((a,x)=>a+x.count,0)}</b></p><div class="bar"><i style="width:${seen/data.length*100}%"></i></div></div>${grammarSummary()}<div class="panel"><details><summary>App-Infos</summary><p>Lokaler Lernstand · Quelle: cabuu, Grundwortschatz Latein, 61 Seiten</p><button onclick="if(confirm('Lernfortschritt wirklich löschen?')){saved={};save();render()}">Fortschritt zurücksetzen</button></details></div>`}}let prefix=false;let onlyRight=false;function words(p=false){prefix=p;let q=query.toLowerCase(),a=data.map((r,i)=>[r,i]).filter(([,i])=>!onlyRight||hits(i)>0).filter(([r])=>p?r[0].toLowerCase().startsWith(q):r.slice(0,3).join(' ').toLowerCase().includes(q));$('#results').innerHTML=`<small>${a.length} Einträge</small>`+a.slice(0,limit).map(([r,i])=>`<div class="entry"><div><strong>${esc(r[0])}</strong><small>${esc(r[1])}</small><p>${esc(r[2])}</p>${wordHistory(i)}</div><button onclick="start('block',${i},Math.floor(${i}/40))">Lernen</button></div>`).join('')+(a.length>limit?'<button onclick="limit+=60;words(prefix)">Mehr anzeigen</button>':'')}function check(){
+<div class="study-bottom">${test&&!flipped?'<input id="answer" placeholder="Übersetzung" onkeydown="if(event.key===\'Enter\')check()">'+ (r[1]?`<input id="formAnswer" autocomplete="off" placeholder="${kind(r)==='noun'?'Genitiv und Geschlecht':kind(r)==='verb'?'Stammformen':'Formen'}" onkeydown="if(event.key===&quot;Enter&quot;)check()">`:'') +'<button class="primary" onclick="check()">Prüfen</button>':''}${flipped?'<div class="study-grades"><button class="bad" onclick="rate(0)">Nicht gewusst</button><button onclick="rate(1)">Schwer</button><button class="good" onclick="rate(2)">Gewusst</button></div>':''}<p id="feedback"></p></div></section>`}else if(tab===4){trainerView(v)}else if(tab===5){grammarView(v)}else{v.innerHTML=`<div class="panel"><h2>Vokabeln</h2><p>Geübt: <b>${seen} / ${data.length}</b></p><p>Schon gewusst: <b>${totalHits()}</b></p><p>Zuletzt gewusst: <b>${rightCount()}</b></p><p>Richtige Antworten: <b>${Object.values(saved).reduce((a,r)=>a+(r.correct||0),0)}</b></p><p>Gemeistert: <b>${known}</b></p><details><summary>Wann ist ein Wort gemeistert?</summary><p>Ab Stufe 3. „Gewusst“ erhöht die Stufe um 2, „Schwer“ um 1. „Nicht gewusst“ setzt sie auf 0. Deine bisherigen richtigen Antworten bleiben gezählt.</p></details><p>Schwierig: <b>${Object.values(saved).filter(x=>x.level===0).length}</b></p><p>Antworten insgesamt: <b>${Object.values(saved).reduce((a,x)=>a+x.count,0)}</b></p><div class="bar"><i style="width:${seen/data.length*100}%"></i></div></div>${grammarSummary()}<div class="panel"><details><summary>App-Infos</summary><p>Lokaler Lernstand · Quelle: cabuu, Grundwortschatz Latein, 61 Seiten</p><button onclick="if(confirm('Lernfortschritt wirklich löschen?')){resetWords()}">Fortschritt zurücksetzen</button></details></div>`}}let prefix=false;let onlyRight=false;function words(p=false){prefix=p;let q=query.toLowerCase(),a=data.map((r,i)=>[r,i]).filter(([,i])=>!onlyRight||hits(i)>0).filter(([r])=>p?r[0].toLowerCase().startsWith(q):r.slice(0,3).join(' ').toLowerCase().includes(q));$('#results').innerHTML=`<small>${a.length} Einträge</small>`+a.slice(0,limit).map(([r,i])=>`<div class="entry"><div><strong>${esc(r[0])}</strong><small>${esc(r[1])}</small><p>${esc(r[2])}</p>${wordHistory(i)}</div><button onclick="start('single',${i})">Lernen</button></div>`).join('')+(a.length>limit?'<button onclick="limit+=60;words(prefix)">Mehr anzeigen</button>':'')}function check(){
  const a=$('#answer').value.trim(),f=$('#formAnswer')?.value.trim()||'',r=data[queue[pos]],b=reverse?r[0]:r[2];
  const match=a&&[b,...b.split(/[,;]/)].some(x=>x.trim().toLowerCase()===a.toLowerCase());
  flip();$('#feedback').textContent=[a,f,match&&(!r[1]||f&&norm(f)===norm(r[1]))?'✓':'Abgleichen'].filter(Boolean).join(' · ')
